@@ -53,7 +53,7 @@ def date_header(day: str) -> str:
 
 
 def format_sources(sources: Any) -> str:
-    """Render the audit trail: `Calendar: "<event>"; Commits: `a`, `b`; PRs: #1, #2`."""
+    """Render the audit trail: `Calendar: "<event>"; Commits: `a`, `b`; PRs: #1, #2; Issues: #9`."""
     if not isinstance(sources, dict):
         return "None"
     parts: List[str] = []
@@ -65,6 +65,9 @@ def format_sources(sources: Any) -> str:
     prs = [one_line(p) for p in sources.get("prs") or []]
     if prs:
         parts.append("PRs: " + ", ".join(f"#{p}" for p in prs))
+    issues = [one_line(i) for i in sources.get("issues") or []]
+    if issues:
+        parts.append("Issues: " + ", ".join(f"#{i}" for i in issues))
     return "; ".join(parts) or "None"
 
 

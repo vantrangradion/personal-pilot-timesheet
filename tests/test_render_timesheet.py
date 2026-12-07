@@ -106,8 +106,10 @@ class TestRender(unittest.TestCase):
         self.assertIn("### 10:00 - 12:30 | Core Engineering\n", render([r]))
 
     def test_meeting_with_commits_lists_all_sources(self) -> None:
-        text = render([row("e", calendar_event="Review", commits=["a1"], prs=[3])])
-        self.assertIn('- **Sources:** Calendar: "Review"; Commits: `a1`; PRs: #3\n', text)
+        r = row("e", calendar_event="Review", commits=["a1"], prs=[3])
+        r["sources"]["issues"] = [9, 10]
+        text = render([r])
+        self.assertIn('- **Sources:** Calendar: "Review"; Commits: `a1`; PRs: #3; Issues: #9, #10\n', text)
 
     def test_missing_title_and_sources(self) -> None:
         r = row("a", title=None)
