@@ -293,5 +293,47 @@ class TestFetchCalendar(unittest.TestCase):
         self.assertIn("Invalid date format", stderr.getvalue())
 
 
+class TestCalendarIdConfig(unittest.TestCase):
+    """The default calendar comes from a gitignored calendar-id.txt (else `primary`)."""
+
+    def setUp(self) -> None:
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.config = self.tmp / "calendar-id.txt"
+
+    def test_missing_file_defaults_to_primary(self) -> None:
+        self.assertEqual(fetch_calendar.load_calendar_id(self.config), "primary")
+
+    def test_first_non_comment_line_is_used(self) -> None:
+        self.config.write_text("# shared work calendar\n\n  someone@example.com  \nother@example.com\n")
+        self.assertEqual(fetch_calendar.load_calendar_id(self.config), "someone@example.com")
+
+    def test_blank_file_defaults_to_primary(self) -> None:
+        self.config.write_text("# nothing yet\n\n")
+        self.assertEqual(fetch_calendar.load_calendar_id(self.config), "primary")
+
+    def _run_main(self, argv: List[str]) -> str:
+        """Run main with a stubbed fetch; return the calendar_id it was called with."""
+        calls: List[str] = []
+
+        def fake_fetch(**kwargs: Any) -> List[Dict[str, Any]]:
+            calls.append(kwargs["calendar_id"])
+            return []
+
+        with patch.object(fetch_calendar, "DEFAULT_CALENDAR_ID_FILE", self.config), \
+                patch.object(fetch_calendar, "fetch_calendar", fake_fetch), \
+                patch("sys.stdout", io.StringIO()):
+            self.assertEqual(main(["--date", "2026-10-06"] + argv), 0)
+        return calls[0]
+
+    def test_cli_uses_config_file_when_flag_absent(self) -> None:
+        self.config.write_text("someone@example.com\n")
+        self.assertEqual(self._run_main([]), "someone@example.com")
+
+    def test_cli_flag_overrides_config_file(self) -> None:
+        self.config.write_text("someone@example.com\n")
+        self.assertEqual(self._run_main(["--calendar-id", "primary"]), "primary")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -11,6 +11,10 @@ chronologically sorted JSON array is written to stdout.
 
 Uses Google's official client libraries (see requirements.txt). Run once with
 `--auth` to complete the browser consent flow and create token.json.
+
+The calendar read is `--calendar-id`, else the first non-comment line of the
+gitignored `calendar-id.txt` in the repo root (e.g. a work calendar shared with
+the authorized account), else `primary`.
 """
 
 from __future__ import annotations
@@ -42,6 +46,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CREDENTIALS = REPO_ROOT / "credentials.json"
 DEFAULT_TOKEN = REPO_ROOT / "token.json"
 DEFAULT_CALENDAR_ID = "primary"
+DEFAULT_CALENDAR_ID_FILE = REPO_ROOT / "calendar-id.txt"
 SCOPES = ["https://www.googleapis.com/auth/calendar.readonly"]
 CALENDAR_API_BASE = "https://www.googleapis.com/calendar/v3/"
 # Only the fields the harvester needs, to keep responses small.
@@ -313,8 +318,8 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     parser.add_argument(
         "--calendar-id",
         type=str,
-        default=DEFAULT_CALENDAR_ID,
-        help=f"Calendar to read (default: {DEFAULT_CALENDAR_ID}).",
+        default=None,
+        help=f"Calendar to read (default: the id in calendar-id.txt, else {DEFAULT_CALENDAR_ID}).",
     )
     parser.add_argument(
         "--auth",
@@ -328,6 +333,19 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
         help="Print diagnostic information to stderr.",
     )
     return parser.parse_args(argv)
+
+
+def load_calendar_id(path: Path) -> str:
+    """Return the first non-blank, non-comment line of path, or `primary` when there is none."""
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        return DEFAULT_CALENDAR_ID
+    for line in lines:
+        line = line.strip()
+        if line and not line.startswith("#"):
+            return line
+    return DEFAULT_CALENDAR_ID
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -356,7 +374,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             target_date=target_date,
             credentials_path=args.credentials,
             token_path=args.token,
-            calendar_id=args.calendar_id,
+            calendar_id=args.calendar_id or load_calendar_id(DEFAULT_CALENDAR_ID_FILE),
             verbose=args.verbose,
         )
     except CalendarError as e:

@@ -43,7 +43,7 @@ entries in the Gradion Workspace Timesheet app (ids kept in `timesheet-remote.js
 | `git` | `git config user.email` | Set the git user that authors your commits. |
 | `gh` | `gh auth status` | `gh auth login` |
 | `python3` | `.venv/bin/python --version` | `python3 -m venv .venv && .venv/bin/pip install --only-binary=:all: -r requirements.txt` |
-| Google Calendar | `token.json` exists | Put the OAuth client in `credentials.json`, then `.venv/bin/python scripts/fetch_calendar.py --auth`. |
+| Google Calendar | `token.json` exists | Put the OAuth client in `credentials.json`, then `.venv/bin/python scripts/fetch_calendar.py --auth`. To read another calendar shared with that account, put its id in `calendar-id.txt`. |
 | Gradion Workspace | `security find-generic-password -s gradion-pat` | Create a personal API token (Read + Write, app access: Timesheet only), then `security add-generic-password -a "$USER" -s gradion-pat -w`. |
 
 A missing prerequisite does not abort the run: that source is recorded as
