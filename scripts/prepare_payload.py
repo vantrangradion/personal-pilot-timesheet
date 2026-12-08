@@ -27,6 +27,11 @@ block whose sources (event, commits, PRs) are unchanged since it was logged:
 the block is marked `reuse` in `--blocks-out` and left out of the AI payload,
 so each block is described about once per day however often the workflow runs
 (US-4.2 daily token budget).
+
+With `--repo-labels`, each block's `sources.repos` (the `[<repo>]` tag in
+timesheet.md and the pushed task) uses a project label instead of the
+directory name, read from `repo = label` lines (e.g. `gradion-workspace =
+dispact`). Block ids keep the real repo name, so the upsert key is unchanged.
 """
 
 from __future__ import annotations
@@ -106,6 +111,31 @@ def load_saved(path: Optional[str], target_date: date) -> Dict[str, Dict[str, An
         if isinstance(row, dict) and row.get("date") == target_date.isoformat() and row.get("block_id"):
             saved[str(row["block_id"])] = row
     return saved
+
+
+def load_repo_labels(path: Optional[str]) -> Dict[str, str]:
+    """
+    Read `repo = label` lines into a mapping; blank and `#` comment lines are
+    skipped. Returns `{}` when path is None or the file does not exist.
+    """
+    if not path:
+        return {}
+    try:
+        lines = Path(path).read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        return {}
+    except OSError as e:
+        raise PayloadError(f"Cannot read repo labels file {path}: {e}") from e
+    labels: Dict[str, str] = {}
+    for number, line in enumerate(lines, 1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        repo, sep, label = (part.strip() for part in line.partition("="))
+        if not sep or not repo or not label:
+            raise PayloadError(f"Repo labels file {path} line {number} is not `repo = label`: {line!r}")
+        labels[repo] = label
+    return labels
 
 
 def same_sources(a: Dict[str, Any], b: Dict[str, Any]) -> bool:
@@ -297,6 +327,7 @@ def build_blocks(
     events: List[Dict[str, Any]],
     commits: List[Dict[str, Any]],
     prs: List[Dict[str, Any]],
+    repo_labels: Optional[Dict[str, str]] = None,
 ) -> List[Dict[str, Any]]:
     """
     Bucket events, commits, and PRs into chronological time blocks.
@@ -355,6 +386,7 @@ def build_blocks(
         })
 
     blocks.sort(key=lambda b: (b["start"], b["end"], b["block_id"]))
+    labels = repo_labels or {}
     for b in blocks:
         b["date"] = target_date.isoformat()
         b["start_time"] = hhmm(b["start"], day_end)
@@ -363,7 +395,7 @@ def build_blocks(
             "calendar_event": b["title"],
             "commits": [i["hash"] for i in b["items"] if i["kind"] == "commit"],
             "prs": sorted({i["number"] for i in b["items"] if i["kind"] == "pr"}),
-            "repos": sorted({i["repo"] for i in b["items"] if i["repo"]}),
+            "repos": sorted({labels.get(i["repo"], i["repo"]) for i in b["items"] if i["repo"]}),
         }
     return blocks
 
@@ -499,6 +531,12 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
         help="Saved timesheet.jsonl; blocks whose sources are unchanged reuse their saved text and skip the AI.",
     )
     parser.add_argument(
+        "--repo-labels",
+        type=str,
+        default=None,
+        help="File of `repo = label` lines; blocks are tagged with the label instead of the repo name.",
+    )
+    parser.add_argument(
         "--budget",
         type=int,
         default=TOKEN_BUDGET,
@@ -531,11 +569,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         prs = load_json_array(args.prs)
         events = load_json_array(args.calendar)
         saved = load_saved(args.timesheet, target_date)
+        repo_labels = load_repo_labels(args.repo_labels)
     except PayloadError as e:
         sys.stderr.write(f"Error: {e}\n")
         return 1
 
-    blocks = build_blocks(target_date, events, commits, prs)
+    blocks = build_blocks(target_date, events, commits, prs, repo_labels)
     reused = mark_reusable(blocks, saved)
 
     if args.blocks_out:

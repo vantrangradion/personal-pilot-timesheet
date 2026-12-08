@@ -59,3 +59,6 @@ telemetry-exclude.txt
 
 # Calendar to harvest when not primary (read by scripts/fetch_calendar.py)
 calendar-id.txt
+
+# Project label per repo for the timesheet [<repo>] tag (read by scripts/prepare_payload.py)
+repo-labels.txt

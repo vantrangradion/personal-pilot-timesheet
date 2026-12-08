@@ -21,6 +21,7 @@ from scripts.prepare_payload import (
     build_blocks,
     dump_compact,
     estimate_tokens,
+    load_repo_labels,
     main,
 )
 
@@ -97,6 +98,16 @@ class TestBuildBlocks(unittest.TestCase):
         commits = [commit(10, 0, "a1", repo="pilot"), commit(10, 20, "b2", repo="devops"), commit(10, 40, "c3")]
         blocks = build_blocks(DAY, [], commits, [])
         self.assertEqual(blocks[0]["sources"]["repos"], ["devops", "pilot"])
+
+    def test_repo_labels_rename_and_merge_repos(self) -> None:
+        commits = [commit(10, 0, "a1", repo="pilot"), commit(10, 20, "b2", repo="devops"), commit(10, 40, "c3", repo="ops")]
+        labels = {"pilot": "acme", "devops": "infra", "ops": "infra"}
+        blocks = build_blocks(DAY, [], commits, [pr(10, 50, 7)], repo_labels=labels)
+        self.assertEqual(blocks[0]["sources"]["repos"], ["acme", "infra"])
+        # Block ids keep the real repo name, so the upsert key does not change.
+        pr_only = build_blocks(DAY, [], [], [pr(15, 0, 7)], repo_labels=labels)
+        self.assertEqual(pr_only[0]["block_id"], "2026-10-06_focus_pilot-pr7")
+        self.assertEqual(pr_only[0]["sources"]["repos"], ["acme"])
 
     def test_event_without_activity_is_still_a_block(self) -> None:
         blocks = build_blocks(DAY, [event("e1", "Sync", (9, 0), (9, 30))], [], [])
@@ -339,6 +350,36 @@ class TestMain(unittest.TestCase):
     def test_unknown_failed_source_rejected(self) -> None:
         with self.assertRaises(SystemExit):
             self._run(["--date", "2026-10-06", "--failed-source", "jira"])
+
+    def test_load_repo_labels(self) -> None:
+        path = self.tmp / "repo-labels.txt"
+        path.write_text("# repo = label\ngradion-workspace = dispact\n\n  pilot=acme  \n", encoding="utf-8")
+        self.assertEqual(load_repo_labels(str(path)), {"gradion-workspace": "dispact", "pilot": "acme"})
+        self.assertEqual(load_repo_labels(str(self.tmp / "missing.txt")), {})
+        self.assertEqual(load_repo_labels(None), {})
+
+    def test_malformed_repo_labels_fail(self) -> None:
+        path = self.tmp / "repo-labels.txt"
+        path.write_text("gradion-workspace dispact\n", encoding="utf-8")
+        code, out, err = self._run(["--date", "2026-10-06", "--repo-labels", str(path)])
+        self.assertEqual(code, 1)
+        self.assertEqual(out, "")
+        self.assertIn("line 1", err)
+
+    def test_repo_labels_applied_in_blocks_out(self) -> None:
+        labels = self.tmp / "repo-labels.txt"
+        labels.write_text("pilot = acme\n", encoding="utf-8")
+        blocks_out = self.tmp / "blocks.json"
+        code, out, _ = self._run([
+            "--date", "2026-10-06",
+            "--commits", self._write("c.json", [commit(10, 0, "a1")]),
+            "--repo-labels", str(labels),
+            "--blocks-out", str(blocks_out),
+        ])
+        self.assertEqual(code, 0)
+        written = json.loads(blocks_out.read_text())
+        self.assertEqual(written["blocks"][0]["sources"]["repos"], ["acme"])
+        self.assertEqual(written["blocks"][0]["block_id"], "2026-10-06_focus_1000")
 
     def test_no_inputs_outputs_empty_array(self) -> None:
         code, out, _ = self._run(["--date", "2026-10-06", "--commits", self._write("c.json", [])])

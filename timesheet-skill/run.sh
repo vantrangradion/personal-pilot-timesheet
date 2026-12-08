@@ -64,7 +64,7 @@ prepare() {
     # Step 4: slice into blocks; stdout is the compact AI payload.
     "$PY" scripts/prepare_payload.py --date "$DATE" \
         --commits "$RUN/commits.json" --prs "$RUN/prs.json" --calendar "$RUN/calendar.json" \
-        --blocks-out "$RUN/blocks.json" ${failed[@]+"${failed[@]}"} ${saved[@]+"${saved[@]}"}
+        --blocks-out "$RUN/blocks.json" --repo-labels repo-labels.txt ${failed[@]+"${failed[@]}"} ${saved[@]+"${saved[@]}"}
 }
 
 save() {
